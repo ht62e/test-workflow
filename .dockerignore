@@ -1,0 +1,10 @@
+.git
+.dotnet
+.nuget-packages
+artifacts
+**/bin
+**/obj
+**/node_modules
+backend/data
+backend/wwwroot
+*.log

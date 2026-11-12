@@ -1,0 +1,11 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import { PwaControls } from './components/PwaControls';
+import { startPwa } from './pwa';
+import './styles.css';
+import './operations.css';
+import './preview.css';
+import './pwa.css';
+startPwa();
+createRoot(document.getElementById('root')!).render(<StrictMode><div id="application-root"><App /></div><PwaControls /></StrictMode>);

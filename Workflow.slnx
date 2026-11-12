@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="backend/Workflow.Api.csproj" />
+  <Project Path="tests/Workflow.Checks.csproj" />
+</Solution>
