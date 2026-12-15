@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Workflow;
 
-public sealed record AccountState(bool Disabled = false, int Stamp = 0);
+public sealed record AccountState(bool Disabled = false, int Stamp = 0, DateTimeOffset? DeletedAt = null);
 public sealed record GroupRules(List<string> ManagerIds, bool ForbidSelfApproval = false);
 public sealed record Preferences(bool Notifications = true, string? DelegateId = null, DateTimeOffset? DelegateFrom = null, DateTimeOffset? DelegateUntil = null);
 public sealed record Notice(string Id, string UserId, string FlowId, string Title, string Message, DateTimeOffset At, bool Read = false);
@@ -225,7 +225,11 @@ public static class OperationEndpoints
         });
         api.MapPut("/admin/accounts/{id}", async (string id, AccountInput input, AppDb db, Operations ops) => {
             Engine.Require(id != "admin" && await db.People.AnyAsync(p => p.Id == id), "このアカウントは変更できません。");
-            var state = await ops.Account(id); await ops.Set("account:" + id, new AccountState(input.Disabled, state.Stamp + 1)); await db.SaveChangesAsync(); return Results.NoContent();
+            var state = await ops.Account(id);
+            Engine.Require(state.DeletedAt == null, "削除済みのユーザーは変更できません。", 410);
+            await ops.Set("account:" + id, state with { Disabled = input.Disabled, Stamp = state.Stamp + 1 });
+            await db.SaveChangesAsync();
+            return Results.NoContent();
         }).RequireAuthorization("Admin");
         api.MapGet("/admin/accounts", async (AppDb db, Operations ops) => { var result = new List<object>(); foreach (var p in await db.People.ToListAsync()) result.Add(new { p.Id, State = await ops.Account(p.Id) }); return result; }).RequireAuthorization("Admin");
         api.MapGet("/flows/{id}/export", async (string id, AppDb db, Operations ops, HttpContext c) => {
@@ -248,7 +252,7 @@ public static class OperationEndpoints
                 if (Directory.Exists(Path.Combine(root, "keys"))) foreach (var file in Directory.GetFiles(Path.Combine(root, "keys"), "*.xml")) zip.CreateEntryFromFile(file, "keys/" + Path.GetFileName(file));
                 await Write(zip, "manifest.json", Json.Write(new { format = 1, createdAt = DateTimeOffset.UtcNow, database = "workflow.db", keys = "keys", windowsDpapi = OperatingSystem.IsWindows() }));
             }
-            return Results.File(output.ToArray(), "application/zip", "tkl-workflow-backup-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss") + ".zip");
+            return Results.File(output.ToArray(), "application/zip", "ts-workflow-backup-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss") + ".zip");
         }).RequireAuthorization("Admin");
         api.MapPost("/admin/maintenance", async (OperationsMaintenance maintenance, CancellationToken ct) => { await maintenance.Run(ct); return Results.NoContent(); }).RequireAuthorization("Admin");
     }

@@ -2,7 +2,7 @@
 const VERSION = '__ORBIT_PWA_VERSION__';
 const CACHE_PREFIX = 'orbit-pwa-public-';
 const CACHE_NAME = CACHE_PREFIX + VERSION;
-const PUBLIC_FILES = ['/offline.html', '/icons/orbit.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
+const PUBLIC_FILES = ['/offline.html', '/icons/workflow.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

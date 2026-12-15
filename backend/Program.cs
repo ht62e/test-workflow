@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Data.Sqlite;
 using Workflow;
 
 if (args.Length == 4 && args[0] == "--restore-backup" && args[2] == "--target") {
@@ -69,6 +70,10 @@ app.Use(async (c, next) => {
     try { await next(); }
     catch (DomainError e) { c.Response.StatusCode = e.Status; await c.Response.WriteAsJsonAsync(new { error = e.Message }); }
     catch (DbUpdateConcurrencyException) { c.Response.StatusCode = 409; await c.Response.WriteAsJsonAsync(new { error = "他の操作で更新されました。再読み込みしてください。" }); }
+    catch (DbUpdateException e) when (e.InnerException is SqliteException { SqliteExtendedErrorCode: 2067 } && e.Entries.Any(entry => entry.Entity is Person)) {
+        c.Response.StatusCode = 409;
+        await c.Response.WriteAsJsonAsync(new { error = "このIDは登録済みです。" });
+    }
     catch (BadHttpRequestException) { c.Response.StatusCode = 400; await c.Response.WriteAsJsonAsync(new { error = "入力形式またはファイルサイズが不正です。" }); }
     catch (Exception e) { app.Logger.LogError(e, "Request failed"); c.Response.StatusCode = 500; await c.Response.WriteAsJsonAsync(new { error = "処理に失敗しました。サーバーログを確認してください。" }); }
 });
@@ -95,23 +100,41 @@ app.UseStaticFiles(new StaticFileOptions {
 });
 app.MapGet("/api/auth/csrf", (HttpContext c, IAntiforgery a) => Results.Ok(new { token = a.GetAndStoreTokens(c).RequestToken }));
 app.MapPost("/api/auth/login", async (LoginInput input, AppDb db, DirectoryAuth ldap, PasswordHasher<Person> hasher, HttpContext c) => {
-    Engine.Require(input.Login.Length <= 100 && input.Password.Length <= 500, "認証情報が不正です。");
+    Engine.Require(input.Login is { Length: > 0 and <= 100 } && input.Password is { Length: > 0 and <= 500 }, "認証情報が不正です。");
     var login = input.Login.Trim().ToLowerInvariant();
-    Person? user;
-    if (login == "admin") {
-        user = await db.People.SingleAsync(p => p.Login == "admin");
-        if (hasher.VerifyHashedPassword(user, user.PasswordHash!, input.Password) == PasswordVerificationResult.Failed) user = null;
-    } else user = await ldap.Authenticate(login, input.Password);
-    var ops = c.RequestServices.GetRequiredService<Operations>();
-    if (user == null || !await ops.Active(user.Id)) return Results.Json(new { error = "IDまたはパスワードが正しくないか、アカウントが無効です。" }, statusCode: 401);
-    await c.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user.Id), new Claim(ClaimTypes.Name, user.Name), new Claim("stamp", (await ops.Account(user.Id)).Stamp.ToString()), new Claim(ClaimTypes.Role, user.IsAdmin ? "Admin" : "User") }, CookieAuthenticationDefaults.AuthenticationScheme)));
+    var credentials = await db.People.Where(p => p.Login == login).Select(p => new {
+        Person = p,
+        Account = db.Settings.Where(s => s.Id == "account:" + p.Id).Select(s => s.Payload).FirstOrDefault()
+    }).SingleOrDefaultAsync();
+    var user = credentials?.Person;
+    var account = credentials?.Account is { } payload ? Json.Read<AccountState>(payload) : new AccountState();
+    if (account.Disabled) return LoginDenied();
+    if (user is { AuthenticationSource: "BuiltIn" or "Local" }) {
+        if (user.PasswordHash == null || hasher.VerifyHashedPassword(user, user.PasswordHash, input.Password) == PasswordVerificationResult.Failed) return LoginDenied();
+    } else {
+        user = await ldap.Authenticate(login, input.Password);
+        if (user == null) return LoginDenied();
+    }
+    await c.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user.Id), new Claim(ClaimTypes.Name, user.Name), new Claim("stamp", account.Stamp.ToString()), new Claim(ClaimTypes.Role, user.IsAdmin ? "Admin" : "User") }, CookieAuthenticationDefaults.AuthenticationScheme)));
     return Results.Ok(user);
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapOperations();
 api.MapGet("/auth/me", async (HttpContext c, AppDb db) => await db.People.FindAsync(Uid(c)));
 api.MapPost("/auth/logout", async (HttpContext c) => { await c.SignOutAsync(); return Results.NoContent(); });
-api.MapGet("/directory", async (AppDb db, Operations ops) => { var people = new List<object>(); foreach (var p in await db.People.ToListAsync()) people.Add(new { p.Id, p.Login, p.Name, p.IsAdmin, Disabled = (await ops.Account(p.Id)).Disabled }); return new { people, groups = await db.Teams.ToListAsync() }; });
+api.MapGet("/directory", async (AppDb db, Operations ops) => {
+    var people = new List<object>();
+    foreach (var person in await db.People.ToListAsync()) {
+        var account = await ops.Account(person.Id);
+        var deleted = account.DeletedAt != null;
+        people.Add(new {
+            person.Id, person.Login, person.Name, person.IsAdmin,
+            AuthenticationSource = deleted ? "Local" : person.AuthenticationSource,
+            account.Disabled, Deleted = deleted
+        });
+    }
+    return new { people, groups = await db.Teams.ToListAsync() };
+});
 api.MapGet("/flows", async (AppDb db, Operations ops, HttpContext c) => {
     var result = new List<object>(); var trash = c.Request.Query["trash"] == "true";
     foreach (var f in (await db.Flows.ToListAsync()).OrderByDescending(f => f.UpdatedAt)) if ((f.Data().DeletedAt != null) == trash && await ops.CanRead(f, c) && (!trash || f.OwnerId == Uid(c))) result.Add(View(f)); return result;
@@ -189,6 +212,7 @@ api.MapGet("/files/{id}", async (string id, AppDb db, Operations ops, HttpContex
     return Results.File(f.Bytes, f.ContentType, enableRangeProcessing: true);
 });
 var adminApi = api.MapGroup("/admin").RequireAuthorization("Admin");
+adminApi.MapLocalUsers();
 adminApi.MapGet("/ldap", async (DirectoryAuth ldap) => (await ldap.Get()) with { BindPassword = "" });
 adminApi.MapPut("/ldap", async (LdapSettings input, DirectoryAuth ldap) => { await ldap.Save(input); return Results.NoContent(); });
 adminApi.MapPost("/people", async (PersonInput input, AppDb db) => {
@@ -199,7 +223,7 @@ adminApi.MapPost("/people", async (PersonInput input, AppDb db) => {
 });
 adminApi.MapPut("/groups/{id}", async (string id, GroupInput input, AppDb db, Operations ops) => {
     Engine.Require(!string.IsNullOrWhiteSpace(input.Name) && input.Name.Length <= 100 && input.MemberIds.Count <= 1000, "グループ名・メンバーが不正です。");
-    var ids = await db.People.Select(p => p.Id).ToListAsync(); Engine.Require(input.MemberIds.All(ids.Contains), "未登録メンバーがあります。");
+    foreach (var member in input.MemberIds) Engine.Require(await ops.Active(member), "無効なメンバーを追加できません。");
     var t = await db.Teams.FindAsync(id); if (t == null) { t = new Team { Id = id }; db.Teams.Add(t); }
     t.Name = input.Name; t.MemberIds = input.MemberIds.Distinct().ToList(); var rules = await ops.Rules(id); await ops.Set("group:" + id, rules with { ManagerIds = rules.ManagerIds.Where(t.MemberIds.Contains).ToList() }); await db.SaveChangesAsync(); return t;
 });
@@ -218,6 +242,7 @@ app.MapFallback((HttpContext c) => {
 app.Run();
 
 static string Uid(HttpContext c) => c.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+static IResult LoginDenied() => Results.Json(new { error = "IDまたはパスワードが正しくないか、アカウントが無効です。" }, statusCode: 401);
 static object View(Flow f) => new { f.Id, f.OwnerId, f.Version, f.UpdatedAt, Data = f.Data() };
 static async Task<Flow> ReadFlow(string id, AppDb db, HttpContext c) {
     return await c.RequestServices.GetRequiredService<Operations>().Read(id, c);

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Workflow;
 
 public sealed record LdapSettings(bool Enabled = false, string Host = "", int Port = 636, string BaseDn = "", string BindDn = "", string BindPassword = "", string UserAttribute = "sAMAccountName", string NameAttribute = "displayName");
-public sealed class DirectoryAuth(AppDb db, IDataProtectionProvider protection)
+public sealed class DirectoryAuth(AppDb db, IDataProtectionProvider protection, Operations operations)
 {
     private readonly IDataProtector protector = protection.CreateProtector("Workflow.Ldap.v1");
     public async Task<LdapSettings> Get() => (await db.Settings.FindAsync("ldap")) is { } s ? Json.Read<LdapSettings>(s.Payload) : new();
@@ -45,7 +45,8 @@ public sealed class DirectoryAuth(AppDb db, IDataProtectionProvider protection)
             using var userBind = Connect(s, new(entry.DistinguishedName, password));
             userBind.Bind();
             var person = await db.People.SingleOrDefaultAsync(p => p.Login == login);
-            if (person?.IsAdmin == true) return null;
+            if (person != null && person.AuthenticationSource != "Ldap") return null;
+            if (person != null && (await operations.Account(person.Id)).Disabled) return null;
             var name = entry.Attributes[s.NameAttribute]?[0]?.ToString() ?? login;
             if (person == null) { person = new() { Login = login, Name = name }; db.People.Add(person); }
             else person.Name = name;

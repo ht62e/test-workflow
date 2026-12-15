@@ -79,6 +79,7 @@ using (var scope = factory.Services.CreateScope()) {
 }
 await Csrf(reviewerClient);
 Check((await reviewerClient.GetAsync("/api/admin/ldap")).StatusCode == HttpStatusCode.Forbidden, "non-admin cannot read LDAP settings");
+await LocalUserChecks.Run(factory, client, reviewerClient, reviewer.Id, Csrf, Check);
 Check((await reviewerClient.GetAsync($"/api/flows/{id}")).IsSuccessStatusCode, "assigned reviewer can read submitted flow");
 var accepted = await reviewerClient.PostAsJsonAsync($"/api/flows/{id}/actions", new { action = "Accept", comment = "OK", version = 2 });
 Check(accepted.IsSuccessStatusCode && (await accepted.Content.ReadAsStringAsync()).Contains("Completed"), "reviewer completes workflow through API");

@@ -1,8 +1,8 @@
-# TKL WorkflowのPWA運用
+# TS WorkflowのPWA運用
 
 ## インストール
 
-TKL WorkflowはWeb App Manifest、192／512pxのアプリアイコン、マスク対応アイコン、Service Workerに対応しています。インストール後は独立したウィンドウ（`standalone`）で起動します。ログイン方法と権限はブラウザー版と共通です。
+TS WorkflowはWeb App Manifest、192／512pxのアプリアイコン、マスク対応アイコン、Service Workerに対応しています。インストール後は独立したウィンドウ（`standalone`）で起動します。ログイン方法と権限はブラウザー版と共通です。
 
 1. 社内のHTTPS URLをChromeまたはEdgeで開きます。ローカル開発では`http://localhost:6080`または`http://127.0.0.1:6080`も使用できます。
 2. 右下に「アプリをインストール」が表示された場合は選択し、ブラウザーの確認画面でインストールします。

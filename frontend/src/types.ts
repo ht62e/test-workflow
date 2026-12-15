@@ -1,4 +1,4 @@
-export type Person = { id: string; login: string; name: string; isAdmin: boolean; disabled?: boolean };
+export type Person = { id: string; login: string; name: string; isAdmin: boolean; authenticationSource: 'BuiltIn' | 'Local' | 'Ldap'; disabled?: boolean; deleted?: boolean };
 export type Group = { id: string; name: string; memberIds: string[]; managerIds?: string[]; forbidSelfApproval?: boolean; canManage?: boolean; expected?: string };
 export type Directory = { people: Person[]; groups: Group[] };
 export type Target = { kind: 'User' | 'Group'; id: string };

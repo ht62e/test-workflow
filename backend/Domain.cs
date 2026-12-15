@@ -17,6 +17,7 @@ public sealed class Person
     public string Name { get; set; } = "";
     public bool IsAdmin { get; set; }
     [JsonIgnore] public string? PasswordHash { get; set; }
+    public string AuthenticationSource => IsAdmin ? "BuiltIn" : PasswordHash != null ? "Local" : "Ldap";
 }
 public sealed class Team
 {
@@ -102,6 +103,9 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Person>().HasIndex(p => p.Login).IsUnique();
+        b.Entity<Person>().Property(p => p.Login).IsConcurrencyToken();
+        b.Entity<Person>().Property(p => p.Name).IsConcurrencyToken();
+        b.Entity<Person>().Property(p => p.PasswordHash).IsConcurrencyToken();
         b.Entity<Flow>().Property(f => f.Version).IsConcurrencyToken();
         b.Entity<RouteTemplate>().Property(t => t.Version).IsConcurrencyToken();
         b.Entity<Setting>().Property(s => s.Payload).IsConcurrencyToken();

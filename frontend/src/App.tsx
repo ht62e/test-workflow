@@ -12,10 +12,10 @@ import { Templates } from './pages/Templates';
 import { Admin } from './pages/Admin';
 import { WorkspaceSettings } from './pages/WorkspaceSettings';
 import { Trash } from './pages/Trash';
-const appName = 'TKL Workflow';
+const appName = 'TS Workflow';
 
 function Brand() {
-  return <div className="brand" title={appName}><span className="brand-mark" aria-hidden="true"><span /></span><strong>{appName}</strong></div>;
+  return <div className="brand" title={appName}><img className="brand-mark" src="/icons/workflow.svg" alt="" /><strong>{appName}</strong></div>;
 }
 export default function App() {
   const leave = useRef<(() => Promise<void>) | null>(null);
@@ -37,11 +37,11 @@ export default function App() {
     catch (e) { setError((e as Error).message); }
   };
   const navigate = async (next: string) => { setError(''); try { if (page === 'compose') { await leave.current?.(); await reload(); } setPage(next); } catch (e) { setError((e as Error).message); } };
-  if (loading) return <div className="loading"><LoaderCircle className="spin" />ワークスペースを読み込んでいます…</div>;
+  if (loading) return <div className="loading"><LoaderCircle className="spin" />読み込んでいます…</div>;
   if (!user) return <main className="login-page">
     <section className="login-form" aria-labelledby="login-title">
       <h1 id="login-title">{appName}</h1>
-      <p className="muted">社内アカウントでログインしてください。</p>
+      <p className="muted">LDAPまたはローカルアカウントでログインしてください。</p>
       <form onSubmit={async e => {
         e.preventDefault();
         setBusy(true);
@@ -65,9 +65,9 @@ export default function App() {
       </form>
     </section>
   </main>;
-  const nav = [{ id: 'portal', title: 'ワークスペース', icon: LayoutDashboard }, { id: 'notifications', title: '通知', icon: Bell }, { id: 'templates', title: 'ルートテンプレート', icon: Route }, { id: 'settings', title: 'グループ・個人設定', icon: Users }, { id: 'trash', title: 'ごみ箱', icon: Trash2 }, ...(user.isAdmin ? [{ id: 'admin', title: 'システム管理', icon: Settings2 }] : [])];
-  return <div className="app-shell"><aside className="sidebar"><Brand /><div className="workspace-tag"><span className="workspace-icon">W</span><span>社内ワークスペース<small>INTERNAL WORKSPACE</small></span><ChevronRight size={14} /></div><div className="nav-label">WORKSPACE</div><nav>{nav.map(n => <button key={n.id} className={(page === n.id || (n.id === 'portal' && ['detail', 'compose'].includes(page))) ? 'active' : ''} onClick={() => void navigate(n.id)}><n.icon size={19} />{n.title}{n.id === 'notifications' && unread > 0 && <span className="nav-badge">{unread}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="profile"><span className="avatar">{user.name[0]}</span><div><strong>{user.name}</strong><small>{user.isAdmin ? '管理者' : 'メンバー'}</small></div><button className="icon-button" aria-label="ログアウト" onClick={logout}><LogOut size={16} /></button></div></div></aside>
-    <div className="main-shell"><header className="topbar"><div>ワークスペース<ChevronRight size={13} /><span>{nav.find(n => n.id === page)?.title || (page === 'compose' ? '申請を作成' : '申請の詳細')}</span></div><div><button className="quiet" aria-label={`未読通知 ${unread}件`} onClick={() => void navigate('notifications')}><Bell size={16} />{unread || ''}</button><button className="icon-button" aria-label="再読み込み" onClick={async () => { try { await reload(); if (selected) setSelected(await api<Flow>(`/flows/${selected.id}`)); } catch (e) { setError((e as Error).message); } }}><RefreshCw size={16} /></button><span className="avatar small-avatar">{user.name[0]}</span></div></header>
+  const nav = [{ id: 'portal', title: 'ホーム', icon: LayoutDashboard }, { id: 'notifications', title: '通知', icon: Bell }, { id: 'templates', title: 'ルートテンプレート', icon: Route }, { id: 'settings', title: 'グループ・個人設定', icon: Users }, { id: 'trash', title: 'ごみ箱', icon: Trash2 }, ...(user.isAdmin ? [{ id: 'admin', title: 'システム管理', icon: Settings2 }] : [])];
+  return <div className="app-shell"><aside className="sidebar"><Brand /><nav>{nav.map(n => <button key={n.id} className={(page === n.id || (n.id === 'portal' && ['detail', 'compose'].includes(page))) ? 'active' : ''} onClick={() => void navigate(n.id)}><n.icon size={19} />{n.title}{n.id === 'notifications' && unread > 0 && <span className="nav-badge">{unread}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="profile"><span className="avatar">{user.name[0]}</span><div><strong>{user.name}</strong><small>{user.isAdmin ? '管理者' : 'メンバー'}</small></div><button className="icon-button" aria-label="ログアウト" onClick={logout}><LogOut size={16} /></button></div></div></aside>
+    <div className="main-shell"><header className="topbar"><div>{page !== 'portal' && <>ホーム<ChevronRight size={13} /></>}<span>{nav.find(n => n.id === page)?.title || (page === 'compose' ? '申請を作成' : '申請の詳細')}</span></div><div><button className="quiet" aria-label={`未読通知 ${unread}件`} onClick={() => void navigate('notifications')}><Bell size={16} />{unread || ''}</button><button className="icon-button" aria-label="再読み込み" onClick={async () => { try { await reload(); if (selected) setSelected(await api<Flow>(`/flows/${selected.id}`)); } catch (e) { setError((e as Error).message); } }}><RefreshCw size={16} /></button><span className="avatar small-avatar">{user.name[0]}</span></div></header>
     <main className="main-content">{error && <p className="error" role="alert">{error}</p>}
       {page === 'portal' && <Portal flows={flows} user={user} directory={directory} open={open} create={() => { setSelected(undefined); setPage('compose'); }} />}
       {page === 'compose' && <Composer key={selected?.id || 'new'} existing={selected} directory={directory} templates={templates} user={user} onDone={updated} registerLeave={registerLeave} onBack={() => { void reload(); setPage('portal'); }} />}
