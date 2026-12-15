@@ -1,4 +1,4 @@
-# ORBIT — 照査・承認・回覧ワークフロー
+# TKL Workflow — 照査・承認・回覧ワークフロー
 
 ASP.NET Core / .NET 10 / C# と React 19.3.1 / TypeScript / React Flow による社内向けアプリケーションです。フロントエンドをビルドするとASP.NET Coreから同一オリジンで配信します。
 
@@ -10,7 +10,7 @@ ASP.NET Core / .NET 10 / C# と React 19.3.1 / TypeScript / React Flow による
 ./start.ps1 -Build
 ```
 
-[http://localhost:5080](http://localhost:5080) を開き、初期管理者 **admin / admin** でログインします。管理画面からパスワードを変更できます。
+[http://localhost:6080](http://localhost:6080) を開き、初期管理者 **admin / admin** でログインします。管理画面からパスワードを変更できます。
 
 ```powershell
 # 検証（フロントエンドビルド + ドメイン/API統合検証）

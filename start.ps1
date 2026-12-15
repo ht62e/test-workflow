@@ -14,4 +14,4 @@ if ($Build -or -not (Test-Path -LiteralPath 'backend/wwwroot/index.html')) {
     } finally { Pop-Location }
 }
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
-dotnet run --project backend/Workflow.Api.csproj --no-launch-profile --urls http://localhost:5080
+dotnet run --project backend/Workflow.Api.csproj --no-launch-profile

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "ORBIT ワークフロー",
-  "short_name": "ORBIT",
+  "name": "TKL Workflow",
+  "short_name": "TKL Workflow",
   "description": "社内の照査・承認・回覧をまとめるワークスペース",
   "lang": "ja",
   "dir": "ltr",

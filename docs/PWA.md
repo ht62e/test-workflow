@@ -1,10 +1,10 @@
-# ORBITのPWA運用
+# TKL WorkflowのPWA運用
 
 ## インストール
 
-ORBITはWeb App Manifest、192／512pxのアプリアイコン、マスク対応アイコン、Service Workerに対応しています。インストール後は独立したウィンドウ（`standalone`）で起動します。ログイン方法と権限はブラウザー版と共通です。
+TKL WorkflowはWeb App Manifest、192／512pxのアプリアイコン、マスク対応アイコン、Service Workerに対応しています。インストール後は独立したウィンドウ（`standalone`）で起動します。ログイン方法と権限はブラウザー版と共通です。
 
-1. 社内のHTTPS URLをChromeまたはEdgeで開きます。ローカル開発では`http://localhost:5080`または`http://127.0.0.1:5080`も使用できます。
+1. 社内のHTTPS URLをChromeまたはEdgeで開きます。ローカル開発では`http://localhost:6080`または`http://127.0.0.1:6080`も使用できます。
 2. 右下に「アプリをインストール」が表示された場合は選択し、ブラウザーの確認画面でインストールします。
 3. 「アプリとして使う」が表示される場合は、その案内に従ってアドレスバーまたはブラウザーのメニューからインストールします。ブラウザーによって項目名やインストール可否が異なります。
 4. iPhone／iPadではSafariの共有メニューから「ホーム画面に追加」を使用できます。
@@ -49,7 +49,7 @@ npm run test:pwa
 dotnet publish backend/Workflow.Api.csproj -c Release
 ```
 
-マニフェスト、アイコン、オフライン案内、Service Workerは`backend/wwwroot`へ出力し、ASP.NET Coreから配信します。アイコンは既存のORBITロゴ形状からビルド時に生成します。追加の画像生成サービスは不要です。
+マニフェスト、アイコン、オフライン案内、Service Workerは`backend/wwwroot`へ出力し、ASP.NET Coreから配信します。PNGアイコンはビルド時に生成します。
 
 本番ではHTTPS、`AllowedHosts`、プロキシを使う場合のForwarded Headersと静的ファイル配信を確認してください。PWAのスコープはポータルのオリジンです。
 

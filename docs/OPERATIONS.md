@@ -83,7 +83,7 @@ LDAPのユーザー削除・無効化を自動同期する機能はありませ�
 復元はアプリを停止してから、存在しない新しいディレクトリへ行います。既存ディレクトリは上書きしません。
 
 ```powershell
-dotnet backend/bin/Debug/net10.0/Workflow.Api.dll --restore-backup C:/Backups/orbit-backup.zip --target C:/OrbitData/restored-20261111
+dotnet backend/bin/Debug/net10.0/Workflow.Api.dll --restore-backup C:/Backups/tkl-workflow-backup.zip --target C:/TklWorkflowData/restored-20261111
 ```
 
 リリース配備では配備先の`Workflow.Api.dll`を指定します。復元処理はZIP内のパスを制限し、SQLiteの`integrity_check`を実行します。LDAP秘密情報がある場合は復号まで検証します。Windows DPAPIを使用したバックアップは同じ端末・同じ実行アカウントで復元してください。別端末への移行は鍵保護方式の設計変更が必要です。

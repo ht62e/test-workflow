@@ -14,6 +14,6 @@ RUN dotnet publish backend/Workflow.Api.csproj -c Release -o /app
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
-ENV ASPNETCORE_HTTP_PORTS=8080
-EXPOSE 8080
+ENV ASPNETCORE_HTTP_PORTS=6080
+EXPOSE 6080
 ENTRYPOINT ["dotnet", "Workflow.Api.dll"]

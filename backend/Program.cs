@@ -14,6 +14,12 @@ if (args.Length == 4 && args[0] == "--restore-backup" && args[2] == "--target") 
     try { await BackupRecovery.Restore(args[1], args[3]); } catch (Exception e) { Console.Error.WriteLine("復元に失敗しました: " + e.Message); Environment.ExitCode = 1; } return;
 }
 var builder = WebApplication.CreateBuilder(args);
+if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
+    && string.IsNullOrWhiteSpace(builder.Configuration["http_ports"])
+    && string.IsNullOrWhiteSpace(builder.Configuration["https_ports"]))
+{
+    builder.WebHost.UseUrls("http://localhost:6080");
+}
 var dataDir = Path.GetFullPath(builder.Configuration["DataDirectory"] ?? Path.Combine(builder.Environment.ContentRootPath, "data"));
 Directory.CreateDirectory(dataDir);
 builder.Services.AddDbContext<AppDb>(o => o.UseSqlite($"Data Source={Path.Combine(dataDir, "workflow.db")}"));

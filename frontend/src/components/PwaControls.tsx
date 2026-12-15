@@ -34,7 +34,7 @@ export function PwaControls() {
       {!state.installed && <button ref={helpButton} className="pwa-install-button" onClick={() => void install()}><Download size={15} />{state.installReady ? 'アプリをインストール' : 'アプリとして使う'}</button>}
     </div>
     <dialog ref={dialog} className="pwa-help-dialog" onCancel={() => setHelp(false)} onClose={() => { setHelp(false); helpButton.current?.focus(); }} aria-labelledby="pwa-help-title">
-      <div className="section-head"><h2 id="pwa-help-title">ORBITをアプリとして使う</h2><button className="icon-button" aria-label="インストール案内を閉じる" onClick={() => setHelp(false)}><X size={18} /></button></div>
+      <div className="section-head"><h2 id="pwa-help-title">TKL Workflowをアプリとして使う</h2><button className="icon-button" aria-label="インストール案内を閉じる" onClick={() => setHelp(false)}><X size={18} /></button></div>
       <p>インストールすると、専用ウィンドウやホーム画面からワークスペースを開けます。</p>
       <ul><li>Chrome・Edge：ブラウザーのアドレスバーのインストールアイコン、またはメニューの「インストール」を選びます。</li><li>iPhone・iPad：Safariの共有メニューから「ホーム画面に追加」を選びます。</li></ul>
       {!window.isSecureContext && <p className="error">インストールするには、HTTPSで公開されたワークスペースへアクセスしてください。</p>}
