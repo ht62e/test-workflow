@@ -15,4 +15,4 @@ export default defineConfig({ plugins: [react(), {
     const path = output + 'sw.js';
     writeFileSync(path, readFileSync(path, 'utf8').replace('__ORBIT_PWA_VERSION__', hash.digest('hex').slice(0, 20)));
   }
-}], server: { proxy: { '/api': 'http://localhost:5080', '/capture-demo': 'http://localhost:5080' } }, build: { outDir: '../backend/wwwroot', emptyOutDir: true, rollupOptions: { output: { manualChunks: { flow: ['@xyflow/react'], markdown: ['react-markdown'] } } } } });
+}], server: { proxy: { '/api': 'http://localhost:5080' } }, build: { outDir: '../backend/wwwroot', emptyOutDir: true, rollupOptions: { output: { manualChunks: { flow: ['@xyflow/react'], markdown: ['react-markdown'] } } } } });

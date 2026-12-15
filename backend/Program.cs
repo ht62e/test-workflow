@@ -24,8 +24,6 @@ builder.Services.AddScoped<Operations>();
 builder.Services.AddScoped<OperationsMaintenance>();
 builder.Services.AddHostedService<OperationsWorker>();
 builder.Services.AddSingleton<PasswordHasher<Person>>();
-builder.Services.AddSingleton<CaptureProxyManager>();
-builder.Services.AddHostedService(s => s.GetRequiredService<CaptureProxyManager>());
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => {
     o.Cookie.Name = "Orbit.Session"; o.Cookie.HttpOnly = true; o.Cookie.SameSite = SameSiteMode.Strict;
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
@@ -61,7 +59,7 @@ using (var scope = app.Services.CreateScope()) {
 app.Use(async (c, next) => {
     c.Response.Headers["X-Content-Type-Options"] = "nosniff";
     c.Response.Headers["Referrer-Policy"] = "same-origin";
-    c.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' ws: wss:; frame-src 'self' https: http:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
+    c.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' ws: wss:; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
     try { await next(); }
     catch (DomainError e) { c.Response.StatusCode = e.Status; await c.Response.WriteAsJsonAsync(new { error = e.Message }); }
     catch (DbUpdateConcurrencyException) { c.Response.StatusCode = 409; await c.Response.WriteAsJsonAsync(new { error = "他の操作で更新されました。再読み込みしてください。" }); }
@@ -100,19 +98,13 @@ app.MapPost("/api/auth/login", async (LoginInput input, AppDb db, DirectoryAuth 
     } else user = await ldap.Authenticate(login, input.Password);
     var ops = c.RequestServices.GetRequiredService<Operations>();
     if (user == null || !await ops.Active(user.Id)) return Results.Json(new { error = "IDまたはパスワードが正しくないか、アカウントが無効です。" }, statusCode: 401);
-    if (c.User.FindFirstValue(ClaimTypes.Sid) is { } oldSession) await c.RequestServices.GetRequiredService<CaptureProxyManager>().CloseSession(oldSession);
-    await c.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user.Id), new Claim(ClaimTypes.Name, user.Name), new Claim("stamp", (await ops.Account(user.Id)).Stamp.ToString()), new Claim(ClaimTypes.Sid, Guid.NewGuid().ToString("N")), new Claim(ClaimTypes.Role, user.IsAdmin ? "Admin" : "User") }, CookieAuthenticationDefaults.AuthenticationScheme)));
+    await c.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user.Id), new Claim(ClaimTypes.Name, user.Name), new Claim("stamp", (await ops.Account(user.Id)).Stamp.ToString()), new Claim(ClaimTypes.Role, user.IsAdmin ? "Admin" : "User") }, CookieAuthenticationDefaults.AuthenticationScheme)));
     return Results.Ok(user);
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapOperations();
 api.MapGet("/auth/me", async (HttpContext c, AppDb db) => await db.People.FindAsync(Uid(c)));
-api.MapPost("/auth/logout", async (HttpContext c, CaptureProxyManager captures) => { if (c.User.FindFirstValue(ClaimTypes.Sid) is { } sid) await captures.CloseSession(sid); await c.SignOutAsync(); return Results.NoContent(); });
-api.MapPost("/captures", async (CaptureInput input, HttpContext c, CaptureProxyManager captures) => {
-    var parent = Uri.TryCreate(c.Request.Headers.Origin.ToString(), UriKind.Absolute, out var origin) ? origin : new Uri($"{c.Request.Scheme}://{c.Request.Host}");
-    return await captures.Open(CaptureProxyManager.Session(c), Uid(c), input.Url, parent, c.RequestAborted);
-});
-api.MapDelete("/captures/{id}", async (string id, HttpContext c, CaptureProxyManager captures) => { await captures.Close(id, CaptureProxyManager.Session(c)); return Results.NoContent(); });
+api.MapPost("/auth/logout", async (HttpContext c) => { await c.SignOutAsync(); return Results.NoContent(); });
 api.MapGet("/directory", async (AppDb db, Operations ops) => { var people = new List<object>(); foreach (var p in await db.People.ToListAsync()) people.Add(new { p.Id, p.Login, p.Name, p.IsAdmin, Disabled = (await ops.Account(p.Id)).Disabled }); return new { people, groups = await db.Teams.ToListAsync() }; });
 api.MapGet("/flows", async (AppDb db, Operations ops, HttpContext c) => {
     var result = new List<object>(); var trash = c.Request.Query["trash"] == "true";
@@ -175,11 +167,10 @@ api.MapDelete("/templates/{id}", async (string id, AppDb db, Operations ops, Htt
 });
 api.MapPost("/files", async (HttpContext c, AppDb db, Operations ops) => {
     var form = await c.Request.ReadFormAsync(); var file = form.Files.FirstOrDefault();
-    Engine.Require(file != null && file.Length is > 0 and <= 10 * 1024 * 1024, "添付は10MB以下のPDFまたはPNGにしてください。");
+    Engine.Require(file != null && file.Length is > 0 and <= 10 * 1024 * 1024, "添付は10MB以下のPDFにしてください。");
     using var stream = new MemoryStream(); await file!.CopyToAsync(stream); var bytes = stream.ToArray();
-    var pdf = bytes.AsSpan().StartsWith("%PDF-"u8); var png = bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
-    Engine.Require(pdf || png, "PDFまたはPNGのみ対応しています。");
-    var f = new StoredFile { OwnerId = Uid(c), Name = Path.GetFileName(file.FileName), Bytes = bytes, ContentType = pdf ? "application/pdf" : "image/png", Sha256 = Convert.ToHexString(SHA256.HashData(bytes)) };
+    Engine.Require(bytes.AsSpan().StartsWith("%PDF-"u8), "PDFのみ対応しています。");
+    var f = new StoredFile { OwnerId = Uid(c), Name = Path.GetFileName(file.FileName), Bytes = bytes, ContentType = "application/pdf", Sha256 = Convert.ToHexString(SHA256.HashData(bytes)) };
     db.Files.Add(f); await ops.Set("file:" + f.Id, new FileState(DateTimeOffset.UtcNow)); await db.SaveChangesAsync(); return new { f.Id, f.Name, f.ContentType, f.Sha256 };
 });
 api.MapGet("/files/{id}", async (string id, AppDb db, Operations ops, HttpContext c) => {
@@ -210,10 +201,8 @@ adminApi.MapPost("/password", async (PasswordInput input, AppDb db, PasswordHash
     var p = (await db.People.FindAsync(Uid(c)))!;
     Engine.Require(input.NewPassword.Length is >= 12 and <= 200, "新しいパスワードは12〜200文字で入力してください。");
     Engine.Require(hasher.VerifyHashedPassword(p, p.PasswordHash!, input.CurrentPassword) != PasswordVerificationResult.Failed, "現在のパスワードが違います。", 403);
-    p.PasswordHash = hasher.HashPassword(p, input.NewPassword); var ops = c.RequestServices.GetRequiredService<Operations>(); var state = await ops.Account(p.Id); await ops.Set("account:" + p.Id, state with { Stamp = state.Stamp + 1 }); await db.SaveChangesAsync(); await c.RequestServices.GetRequiredService<CaptureProxyManager>().CloseUser(p.Id); await c.SignOutAsync(); return Results.NoContent();
+    p.PasswordHash = hasher.HashPassword(p, input.NewPassword); var ops = c.RequestServices.GetRequiredService<Operations>(); var state = await ops.Account(p.Id); await ops.Set("account:" + p.Id, state with { Stamp = state.Stamp + 1 }); await db.SaveChangesAsync(); await c.SignOutAsync(); return Results.NoContent();
 });
-app.MapGet("/capture-demo", () => Results.Content("<!doctype html><html lang='ja'><meta charset='utf-8'><style>body{font:18px sans-serif;padding:48px;background:#eef5f2;color:#174f45}a{color:inherit}</style><h1>ORBIT 社内資料</h1><p>HTML-in-Canvasの同一オリジン撮影を確認するページです。</p><a href='/capture-demo/detail'>詳細資料へ進む →</a></html>", "text/html"));
-app.MapGet("/capture-demo/detail", () => Results.Content("<!doctype html><html lang='ja'><meta charset='utf-8'><style>body{font:18px sans-serif;padding:48px;background:#f5f3ed;color:#174f45}</style><h1>検討資料 / 詳細ページ</h1><p>この状態で「決定」を押すと、表示中のビューポートが画像として保存されます。</p></html>", "text/html"));
 app.MapFallback((HttpContext c) => {
     if (c.Request.Path.StartsWithSegments("/api")) return Results.NotFound();
     if (c.Request.Path == "/sw.js" || c.Request.Path == "/manifest.webmanifest" || c.Request.Path == "/offline.html" || c.Request.Path.StartsWithSegments("/icons")) return Results.NotFound();
@@ -244,17 +233,15 @@ static async Task ValidateContent(DraftInput input, AppDb db, string userId, Lis
         Engine.Require(item.Name.Length <= 200, "添付名は200文字以内です。");
         if (item.Kind == "Markdown") Engine.Require(item.Markdown == null || item.Markdown.Length <= 100000, "Markdown本文は100000文字以内です。");
         else {
-            Engine.Require(item.Kind is "Pdf" or "Web", "添付形式が不正です。");
+            Engine.Require(item.Kind == "Pdf", "添付形式が不正です。");
             var file = await db.Files.FindAsync(item.FileId ?? "");
             Engine.Require(file != null && (file.OwnerId == userId || previous.Contains(file.Id)), "ファイルの権限がありません。", 403);
             var state = await db.Settings.FindAsync("file:" + item.FileId); Engine.Require(state == null || Json.Read<FileState>(state.Payload).DeletedAt == null, "ごみ箱の添付は復元してください。");
-            Engine.Require(file!.ContentType == (item.Kind == "Pdf" ? "application/pdf" : "image/png"), "添付形式が一致しません。");
-            if (item.Kind == "Web") Engine.Require(Uri.TryCreate(item.SourceUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && item.CapturedAt != null, "撮影URL・日時が必要です。");
+            Engine.Require(file!.ContentType == "application/pdf", "添付形式が一致しません。");
         }
     }
 }
 record LoginInput(string Login, string Password);
-record CaptureInput(string Url);
 record DraftInput(string Title, List<ContentItem> Contents, List<Stage> Route, int Version = 0, List<string>? GroupIds = null, DateTimeOffset? DueAt = null, bool ForbidSelfApproval = false, string? TemplateId = null, int? TemplateVersion = null, string? ClientDraftId = null);
 record ActionInput(string Action, string Comment, int Version);
 record TemplateInput(string Name, Audience Audience, List<Stage> Route, bool ForbidSelfApproval = false);

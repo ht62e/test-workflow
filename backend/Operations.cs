@@ -223,9 +223,9 @@ public static class OperationEndpoints
             Engine.Require(file.OwnerId == Operations.User(c) && state?.DeletedAt > DateTimeOffset.UtcNow.AddDays(-30), "復元できません。", 403);
             await ops.Set("file:" + id, state! with { DeletedAt = null, CreatedAt = DateTimeOffset.UtcNow }); await db.SaveChangesAsync(); return Results.NoContent();
         });
-        api.MapPut("/admin/accounts/{id}", async (string id, AccountInput input, AppDb db, Operations ops, CaptureProxyManager captures) => {
+        api.MapPut("/admin/accounts/{id}", async (string id, AccountInput input, AppDb db, Operations ops) => {
             Engine.Require(id != "admin" && await db.People.AnyAsync(p => p.Id == id), "このアカウントは変更できません。");
-            var state = await ops.Account(id); await ops.Set("account:" + id, new AccountState(input.Disabled, state.Stamp + 1)); await db.SaveChangesAsync(); await captures.CloseUser(id); return Results.NoContent();
+            var state = await ops.Account(id); await ops.Set("account:" + id, new AccountState(input.Disabled, state.Stamp + 1)); await db.SaveChangesAsync(); return Results.NoContent();
         }).RequireAuthorization("Admin");
         api.MapGet("/admin/accounts", async (AppDb db, Operations ops) => { var result = new List<object>(); foreach (var p in await db.People.ToListAsync()) result.Add(new { p.Id, State = await ops.Account(p.Id) }); return result; }).RequireAuthorization("Admin");
         api.MapGet("/flows/{id}/export", async (string id, AppDb db, Operations ops, HttpContext c) => {
@@ -235,7 +235,7 @@ public static class OperationEndpoints
                 var names = (await db.People.ToListAsync()).ToDictionary(p => p.Id, p => p.Name);
                 await Write(zip, "summary.md", $"# {f.Data().Title}\n\n申請者: {names.GetValueOrDefault(f.OwnerId, f.OwnerId)}\n状態: {f.Data().Status}\n\n" + string.Join("\n", f.Data().History.Select(h => $"- {h.At:O} {names.GetValueOrDefault(h.ActorId, h.ActorId)} {h.Action}: {h.Comment}")));
                 foreach (var content in f.Data().Contents.Where(x => x.Kind == "Markdown")) await Write(zip, "documents/" + Guid.NewGuid().ToString("N") + ".md", "# " + content.Name + "\n\n" + content.Markdown);
-                foreach (var fileId in Operations.FileIds(f.Data())) if (await db.Files.FindAsync(fileId) is { } file) { var entry = zip.CreateEntry("attachments/" + file.Id + (file.ContentType == "application/pdf" ? ".pdf" : ".png")); await using var stream = entry.Open(); await stream.WriteAsync(file.Bytes); }
+                foreach (var fileId in Operations.FileIds(f.Data())) if (await db.Files.FindAsync(fileId) is { } file) { var entry = zip.CreateEntry("attachments/" + file.Id + ".pdf"); await using var stream = entry.Open(); await stream.WriteAsync(file.Bytes); }
             }
             return Results.File(output.ToArray(), "application/zip", "request-" + f.Id + ".zip");
         });

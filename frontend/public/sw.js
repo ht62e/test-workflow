@@ -27,8 +27,8 @@ async function offline() {
 self.addEventListener('fetch', event => {
   const request = event.request; const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  // API, attachments, export/backup, and capture pages must never receive cached pages.
-  if (url.pathname === '/api' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/__orbit/') || url.pathname === '/capture-demo' || url.pathname.startsWith('/capture-demo/')) return;
+  // API, attachments, and export/backup must never receive cached pages.
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
   if (PUBLIC_FILES.includes(url.pathname) && !url.search) {
     event.respondWith((async () => { const cache = await caches.open(CACHE_NAME); return await cache.match(url.pathname) || fetch(request); })());
     return;

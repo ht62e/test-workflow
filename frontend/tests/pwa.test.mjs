@@ -45,7 +45,7 @@ test('install caches only public resources, omits credentials, and does not forc
 });
 test('API, attachments, exports, backups, mutations, and cross-origin traffic are never intercepted', async () => {
   const h = harness(); await h.fire('install'); h.setOffline(true); const calls = h.network.length;
-  for (const path of ['/api','/api/auth/me','/api/flows','/api/files/private.pdf','/api/admin/backup','/api/flows/id/export','/__orbit/view','/capture-demo','/capture-demo/detail']) assert.equal(await h.fire('fetch', { request: h.request(path) }), undefined);
+  for (const path of ['/api','/api/auth/me','/api/flows','/api/files/private.pdf','/api/admin/backup','/api/flows/id/export']) assert.equal(await h.fire('fetch', { request: h.request(path) }), undefined);
   assert.equal(await h.fire('fetch', { request: h.request('/api/flows', { method: 'POST' }) }), undefined);
   assert.equal(await h.fire('fetch', { request: h.request('/', { method: 'POST' }) }), undefined);
   assert.equal(await h.fire('fetch', { request: h.request('https://other.example.test/') }), undefined);

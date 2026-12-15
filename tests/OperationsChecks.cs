@@ -19,7 +19,7 @@ public static class OperationsChecks
         async Task<HttpClient> Client(string id, bool adminRole = false, int stamp = 0) {
             var client = factory.CreateClient(new() { HandleCookies = true });
             var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(CookieAuthenticationDefaults.AuthenticationScheme);
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Name, id), new Claim(ClaimTypes.Sid, Guid.NewGuid().ToString("N")), new Claim("stamp", stamp.ToString()), new Claim(ClaimTypes.Role, adminRole ? "Admin" : "User") }, CookieAuthenticationDefaults.AuthenticationScheme));
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Name, id), new Claim("stamp", stamp.ToString()), new Claim(ClaimTypes.Role, adminRole ? "Admin" : "User") }, CookieAuthenticationDefaults.AuthenticationScheme));
             client.DefaultRequestHeaders.Add("Cookie", "Orbit.Session=" + options.TicketDataFormat.Protect(new AuthenticationTicket(principal, new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1) }, CookieAuthenticationDefaults.AuthenticationScheme)));
             var token = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf"); client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", token.GetProperty("token").GetString()); return client;
         }
@@ -48,9 +48,9 @@ public static class OperationsChecks
         check((await outsider.GetAsync($"/api/templates/{tid}/versions")).StatusCode == HttpStatusCode.Forbidden, "template versions enforce audience");
         check((await alice.GetFromJsonAsync<JsonElement>($"/api/templates/{tid}/versions")).GetArrayLength() == 2, "template retains immutable versions");
         using var upload = new MultipartFormDataContent(); upload.Add(new ByteArrayContent("%PDF-1.7\nfixture\n%%EOF"u8.ToArray()), "file", "plan.pdf"); var fileId = (await Json(await alice.PostAsync("/api/files", upload))).GetProperty("id").GetString()!;
-        var contents = new List<ContentItem> { new("memo", "Markdown", "Memo", "Version one", null, null, null), new("pdf", "Pdf", "Plan", null, fileId, null, null) };
+        var contents = new List<ContentItem> { new("memo", "Markdown", "Memo", "Version one", null), new("pdf", "Pdf", "Plan", null, fileId) };
         var draftId = Guid.NewGuid().ToString("N");
-        var emptyDraft = await Json(await alice.PostAsJsonAsync("/api/flows", new { title = "", contents = new[] { new ContentItem("empty", "Markdown", "", "", null, null, null) }, route }));
+        var emptyDraft = await Json(await alice.PostAsJsonAsync("/api/flows", new { title = "", contents = new[] { new ContentItem("empty", "Markdown", "", "", null) }, route }));
         check(emptyDraft.GetProperty("data").GetProperty("status").GetString() == "Draft", "autosave preserves incomplete markdown and attachment name");
         check((await alice.PostAsJsonAsync($"/api/flows/{emptyDraft.GetProperty("id").GetString()}/actions", new { action = "Submit", comment = "", version = 1 })).StatusCode == HttpStatusCode.BadRequest, "incomplete draft cannot be submitted");
         var retryBody = new { title = "Autosave retry", contents = new[] { contents[0] }, route, clientDraftId = draftId };

@@ -38,7 +38,7 @@ export function PwaControls() {
       <p>インストールすると、専用ウィンドウやホーム画面からワークスペースを開けます。</p>
       <ul><li>Chrome・Edge：ブラウザーのアドレスバーのインストールアイコン、またはメニューの「インストール」を選びます。</li><li>iPhone・iPad：Safariの共有メニューから「ホーム画面に追加」を選びます。</li></ul>
       {!window.isSecureContext && <p className="error">インストールするには、HTTPSで公開されたワークスペースへアクセスしてください。</p>}
-      <p className="muted small">申請・承認・添付の閲覧にはネットワーク接続が必要です。Webページの撮影は、HTML-in-Canvasに対応したChrome 157以降を使用してください。</p>
+      <p className="muted small">申請・承認・添付の閲覧にはネットワーク接続が必要です。</p>
       <button className="primary" onClick={() => setHelp(false)}>閉じる</button>
     </dialog>
     {updating && <div className="pwa-update-blocker" role="dialog" aria-modal="true" aria-label="アプリを更新しています" tabIndex={-1} ref={updateDialog}><RefreshCw className="spin" /><strong>入力と処理の保存を確認して更新しています…</strong></div>}

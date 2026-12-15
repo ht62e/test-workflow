@@ -16,7 +16,7 @@ void Check(bool ok, string name) { if (!ok) throw new Exception("FAIL: " + name)
 void Denied(Action action, int status, string name) { try { action(); throw new Exception("Expected rejection: " + name); } catch (DomainError e) { Check(e.Status == status, name); } }
 var people = new List<Person> { new() { Id = "a", Name = "Alice" }, new() { Id = "b", Name = "Bob" }, new() { Id = "c", Name = "Carol" } };
 var groups = new List<Team> { new() { Id = "g", Name = "Design", MemberIds = ["a", "b"] } };
-FlowData Draft(string rule = "All", string kind = "Approve") => new() { Title = "Request", Contents = [new("c", "Markdown", "Memo", "Hello", null, null, null)], Route = [new("s", "Approval", kind, rule, [new("Group", "g"), new("User", "a")])] };
+FlowData Draft(string rule = "All", string kind = "Approve") => new() { Title = "Request", Contents = [new("c", "Markdown", "Memo", "Hello", null)], Route = [new("s", "Approval", kind, rule, [new("Group", "g"), new("User", "a")])] };
 var flow = new Flow { OwnerId = "c" }; var data = Draft();
 Engine.Submit(flow, data, "c", people, groups);
 Check(data.Runs[0].Assignees.Count == 2, "group expansion deduplicates members");
@@ -62,7 +62,7 @@ Check(loginResult.IsSuccessStatusCode, "built-in admin login succeeds"); await C
 var createPerson = await client.PostAsJsonAsync("/api/admin/people", new { login = "reviewer", name = "Reviewer" });
 var reviewer = (await createPerson.Content.ReadFromJsonAsync<Person>())!;
 Check(createPerson.IsSuccessStatusCode && reviewer.PasswordHash == null, "user preprovisioning never exposes password hashes");
-var draftBody = new { title = "API check", contents = new[] { new ContentItem("note", "Markdown", "Memo", "# Test", null, null, null) }, route = new[] { new Stage("step", "Review", "Review", "All", [new("User", reviewer.Id)]) }, version = 0 };
+var draftBody = new { title = "API check", contents = new[] { new ContentItem("note", "Markdown", "Memo", "# Test", null) }, route = new[] { new Stage("step", "Review", "Review", "All", [new("User", reviewer.Id)]) }, version = 0 };
 var created = await client.PostAsJsonAsync("/api/flows", draftBody); var result = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement;
 Check(created.IsSuccessStatusCode, "draft persisted through API"); var id = result.GetProperty("id").GetString();
 var submitted = await client.PostAsJsonAsync($"/api/flows/{id}/actions", new { action = "Submit", comment = "", version = 1 });
@@ -72,7 +72,7 @@ Check((await client.PostAsJsonAsync($"/api/flows/{id}/actions", new { action = "
 using var reviewerClient = factory.CreateClient(new() { HandleCookies = true });
 using (var scope = factory.Services.CreateScope()) {
     var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(CookieAuthenticationDefaults.AuthenticationScheme);
-    var principal = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, reviewer.Id), new Claim(ClaimTypes.Name, "Reviewer"), new Claim(ClaimTypes.Sid, "reviewer-session"), new Claim(ClaimTypes.Role, "User") }, CookieAuthenticationDefaults.AuthenticationScheme));
+    var principal = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, reviewer.Id), new Claim(ClaimTypes.Name, "Reviewer"), new Claim(ClaimTypes.Role, "User") }, CookieAuthenticationDefaults.AuthenticationScheme));
     // Test host issues an ordinary protected cookie, without adding a production auth bypass.
     var cookie = options.TicketDataFormat.Protect(new AuthenticationTicket(principal, new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1) }, CookieAuthenticationDefaults.AuthenticationScheme));
     reviewerClient.DefaultRequestHeaders.Add("Cookie", "Orbit.Session=" + cookie);
@@ -94,11 +94,17 @@ Check((await reviewerClient.GetFromJsonAsync<JsonElement>("/api/templates")).Get
 using var form = new MultipartFormDataContent(); form.Add(new ByteArrayContent("%PDF-1.7\n%%EOF"u8.ToArray()), "file", "test.pdf");
 var uploaded = await client.PostAsync("/api/files", form); var fileId = JsonDocument.Parse(await uploaded.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString();
 Check(uploaded.IsSuccessStatusCode, "PDF uploaded through protected API");
+var pdfResponse = await client.GetAsync($"/api/files/{fileId}");
+Check(pdfResponse.IsSuccessStatusCode && pdfResponse.Content.Headers.ContentType?.MediaType == "application/pdf" && (await pdfResponse.Content.ReadAsByteArrayAsync()).AsSpan().StartsWith("%PDF-"u8), "owner can preview uploaded PDF with correct content type and bytes");
+var unsupported = await client.PostAsJsonAsync("/api/flows", new { title = "Unsupported attachment", contents = new[] { new ContentItem("unsupported", "Unsupported", "Test", null, fileId) }, route = draftBody.route });
+Check(unsupported.StatusCode == HttpStatusCode.BadRequest, "attachment kinds are limited to Markdown and PDF");
 Check((await reviewerClient.GetAsync($"/api/files/{fileId}")).StatusCode == HttpStatusCode.Forbidden, "unattached file cannot be read by another user");
-var stolen = await reviewerClient.PostAsJsonAsync("/api/flows", new { title = "Stolen", contents = new[] { new ContentItem("f", "Pdf", "Test", null, fileId, null, null) }, route = draftBody.route });
+var stolen = await reviewerClient.PostAsJsonAsync("/api/flows", new { title = "Stolen", contents = new[] { new ContentItem("f", "Pdf", "Test", null, fileId) }, route = draftBody.route });
 Check(stolen.StatusCode == HttpStatusCode.Forbidden, "cannot attach another user's file by guessing ID");
 using var badForm = new MultipartFormDataContent(); badForm.Add(new ByteArrayContent("<script>alert(1)</script>"u8.ToArray()), "file", "fake.pdf");
 Check((await client.PostAsync("/api/files", badForm)).StatusCode == HttpStatusCode.BadRequest, "file signature validated independently of extension");
+using var imageForm = new MultipartFormDataContent(); imageForm.Add(new ByteArrayContent(await client.GetByteArrayAsync("/icons/icon-192.png")), "file", "image.pdf");
+Check((await client.PostAsync("/api/files", imageForm)).StatusCode == HttpStatusCode.BadRequest, "valid image renamed as PDF cannot be uploaded");
 var ldapSettings = new LdapSettings(false, "ldap.example.test", 636, "DC=example", "CN=service", "test-secret");
 Check((await client.PutAsJsonAsync("/api/admin/ldap", ldapSettings)).IsSuccessStatusCode, "LDAP settings persisted");
 Check(!(await client.GetStringAsync("/api/admin/ldap")).Contains("test-secret"), "LDAP API never returns stored secret");
@@ -111,18 +117,10 @@ using (var scope1 = factory.Services.CreateScope()) using (var scope2 = factory.
     var f1 = await db1.Flows.FindAsync(id); var f2 = await db2.Flows.FindAsync(id); f1!.Version++; f2!.Version++;
     await db1.SaveChangesAsync(); try { await db2.SaveChangesAsync(); throw new Exception("Missing concurrency check"); } catch (DbUpdateConcurrencyException) { Check(true, "database rejects concurrent lost updates"); }
 }
-var captureCreated = await client.PostAsJsonAsync("/api/captures", new { url = "http://127.0.0.1:5080/capture-demo" });
-Check(captureCreated.IsSuccessStatusCode, "authenticated capture API allocates listener");
-var captureLease = (await captureCreated.Content.ReadFromJsonAsync<CaptureLeaseView>())!;
-using (var captureClient = new HttpClient(new HttpClientHandler { UseProxy = false })) {
-    Check((await captureClient.GetAsync(captureLease.ViewerUrl)).IsSuccessStatusCode, "API returns usable viewer URL");
-    Check((await reviewerClient.DeleteAsync($"/api/captures/{captureLease.Id}")).StatusCode == HttpStatusCode.Forbidden, "capture delete API enforces session ownership");
-    Check((await client.PostAsync("/api/auth/logout", null)).IsSuccessStatusCode, "logout closes capture session through API");
-    try { await captureClient.GetAsync(captureLease.Origin); Check(false, "logout API releases session listening port"); } catch (HttpRequestException) { Check(true, "logout API releases session listening port"); }
-}
-await ProxyChecks.Run(Check);
+Check((await client.PostAsync("/api/auth/logout", null)).IsSuccessStatusCode, "logout succeeds through API");
+Check((await client.GetAsync("/api/auth/me")).StatusCode == HttpStatusCode.Unauthorized, "logout clears authenticated session");
 await OperationsChecks.Run(Check);
 Console.WriteLine($"\n{passed} checks passed. Test database: {testDir}");
 sealed class TestApp(string path) : WebApplicationFactory<ApiMarker> {
-    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseContentRoot(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../backend"))).UseEnvironment("Development").UseSetting("DataDirectory", path).UseSetting("Logging:LogLevel:Default", "Warning").UseSetting("CaptureProxy:AllowedOrigins:0", "http://127.0.0.1:5080");
+    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseContentRoot(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../backend"))).UseEnvironment("Development").UseSetting("DataDirectory", path).UseSetting("Logging:LogLevel:Default", "Warning");
 }

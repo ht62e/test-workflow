@@ -28,7 +28,7 @@ public sealed class Team
 public sealed record Audience(string Kind, List<string> GroupIds);
 public sealed record Target(string Kind, string Id);
 public sealed record Stage(string Id, string Name, string Kind, string Rule, List<Target> Targets);
-public sealed record ContentItem(string Id, string Kind, string Name, string? Markdown, string? FileId, string? SourceUrl, DateTimeOffset? CapturedAt);
+public sealed record ContentItem(string Id, string Kind, string Name, string? Markdown, string? FileId);
 public sealed record Decision(string UserId, string Action, string Comment, DateTimeOffset At);
 public sealed record Event(string ActorId, string Action, string Comment, int Revision, DateTimeOffset At, string? StageName = null);
 public sealed record Submission(int Revision, string Title, List<ContentItem> Contents, List<StageRun> Runs, List<string>? GroupIds = null, DateTimeOffset? DueAt = null, bool ForbidSelfApproval = false, string? TemplateId = null, int? TemplateVersion = null);
